@@ -1,0 +1,490 @@
+Q1...
+
+#include <iostream>
+#include <string>
+
+using namespace std;
+
+struct ChainNode {
+    string tag;
+    int count;
+    ChainNode* next;
+
+    ChainNode(const string& t, int c = 1, ChainNode* nxt = nullptr)
+        : tag(t), count(c), next(nxt) {}
+};
+
+class HotTopicTracker {
+private:
+    static const int OVERLOAD_THRESHOLD = 5;
+    int tableSize;
+    ChainNode** table;
+
+    string normalizeTag(const string& raw) const {
+        string s = raw;
+        if (!s.empty() && s[0] == '#') {
+            s.erase(0, 1);
+        }
+        for (int i = 0; i < (int)s.size(); ++i) {
+            if (s[i] >= 'A' && s[i] <= 'Z') {
+                s[i] = char(s[i] - 'A' + 'a');
+            }
+        }
+        return s;
+    }
+
+    int hashTag(const string& normalized) const {
+        long long keyInt = 0;
+        for (int i = 0; i < (int)normalized.size(); ++i) {
+            keyInt += (long long)(i + 1) * (unsigned char)normalized[i];
+        }
+        int mod = (int)(keyInt % tableSize);
+        return mod < 0 ? mod + tableSize : mod;
+    }
+
+public:
+    HotTopicTracker(int size = 11) : tableSize(size) {
+        table = new ChainNode*[tableSize];
+        for (int i = 0; i < tableSize; ++i) {
+            table[i] = nullptr;
+        }
+    }
+
+    ~HotTopicTracker() {
+        for (int i = 0; i < tableSize; ++i) {
+            ChainNode* head = table[i];
+            while (head != nullptr) {
+                ChainNode* temp = head;
+                head = head->next;
+                delete temp;
+            }
+        }
+        delete[] table;
+    }
+
+    int longestChain() const {
+        int maxLen = 0;
+        for (int i = 0; i < tableSize; ++i) {
+            int length = 0;
+            ChainNode* curr = table[i];
+            while (curr != nullptr) {
+                ++length;
+                curr = curr->next;
+            }
+            if (length > maxLen) {
+                maxLen = length;
+            }
+        }
+
+        if (maxLen > OVERLOAD_THRESHOLD) {
+            cout << "System Overload: longest chain has " << maxLen
+                 << " nodes (limit: " << OVERLOAD_THRESHOLD << ").\n";
+        }
+        return maxLen;
+    }
+
+    void insertTag(const string& tag, int increment = 1) {
+        string norm = normalizeTag(tag);
+        int idx = hashTag(norm);
+        ChainNode* curr = table[idx];
+
+        while (curr != nullptr) {
+            if (curr->tag == norm) {
+                curr->count += increment;
+                return;
+            }
+            curr = curr->next;
+        }
+
+        table[idx] = new ChainNode(norm, increment, table[idx]);
+        longestChain();
+    }
+
+    int searchTag(const string& tag) const {
+        string norm = normalizeTag(tag);
+        int idx = hashTag(norm);
+        ChainNode* curr = table[idx];
+
+        while (curr != nullptr) {
+            if (curr->tag == norm) {
+                return curr->count;
+            }
+            curr = curr->next;
+        }
+        return 0;
+    }
+
+    bool removeTag(const string& tag) {
+        string norm = normalizeTag(tag);
+        int idx = hashTag(norm);
+        ChainNode* curr = table[idx];
+        ChainNode* prev = nullptr;
+
+        while (curr != nullptr) {
+            if (curr->tag == norm) {
+                if (prev == nullptr) {
+                    table[idx] = curr->next;
+                } else {
+                    prev->next = curr->next;
+                }
+                delete curr;
+                return true;
+            }
+            prev = curr;
+            curr = curr->next;
+        }
+        return false;
+    }
+};
+
+int main() {
+    HotTopicTracker tracker(5);
+    string tags[8] = {"#ai", "#python", "#coding", "#tech", "#news", "#dev", "#data", "#web"};
+    for (int i = 0; i < 8; ++i) {
+        tracker.insertTag(tags[i]);
+    }
+
+    cout << "Count for #ai: " << tracker.searchTag("#ai") << "\n";
+    tracker.removeTag("#ai");
+    cout << "Count for #ai after removal: " << tracker.searchTag("#ai") << "\n";
+    return 0;
+}
+
+Q2...
+
+#include <iostream>
+#include <string>
+
+using namespace std;
+
+class WarehouseLockerSystem {
+private:
+    enum SlotState { EMPTY, OCCUPIED, DELETED };
+
+    struct LockerSlot {
+        SlotState state;
+        int packageId;
+        string info;
+
+        LockerSlot() : state(EMPTY), packageId(0), info("") {}
+    };
+
+    int tableSize;
+    int count;
+    LockerSlot* slots;
+
+    int hashId(int packageId) const {
+        int mod = packageId % tableSize;
+        return mod < 0 ? mod + tableSize : mod;
+    }
+
+public:
+    WarehouseLockerSystem(int size = 10) : tableSize(size), count(0) {
+        slots = new LockerSlot[tableSize];
+    }
+
+    ~WarehouseLockerSystem() {
+        delete[] slots;
+    }
+
+    int insert(int packageId, const string& info = "Package") {
+        if (count >= tableSize) {
+            cout << "Warehouse lockers are completely full.\n";
+            return 0;
+        }
+
+        int start = hashId(packageId);
+        int firstDeleted = -1;
+        int probes = 0;
+
+        for (int step = 0; step < tableSize; ++step) {
+            int idx = (start + step) % tableSize;
+            ++probes;
+
+            if (slots[idx].state == EMPTY) {
+                int target = (firstDeleted != -1) ? firstDeleted : idx;
+                slots[target].state = OCCUPIED;
+                slots[target].packageId = packageId;
+                slots[target].info = info;
+                ++count;
+                cout << "Inserted ID " << packageId << " at locker " << target
+                     << " in " << probes << " probe(s).\n";
+                return probes;
+            }
+            if (slots[idx].state == DELETED) {
+                if (firstDeleted == -1) {
+                    firstDeleted = idx;
+                }
+            } else if (slots[idx].packageId == packageId) {
+                slots[idx].info = info;
+                cout << "Updated ID " << packageId << " at locker " << idx
+                     << " in " << probes << " probe(s).\n";
+                return probes;
+            }
+        }
+
+        if (firstDeleted != -1) {
+            slots[firstDeleted].state = OCCUPIED;
+            slots[firstDeleted].packageId = packageId;
+            slots[firstDeleted].info = info;
+            ++count;
+            cout << "Inserted ID " << packageId << " at recycled locker " << firstDeleted
+                 << " in " << probes << " probe(s).\n";
+        }
+        return probes;
+    }
+
+    bool search(int packageId, int& outLocker, string& outInfo) const {
+        int start = hashId(packageId);
+        for (int step = 0; step < tableSize; ++step) {
+            int idx = (start + step) % tableSize;
+            if (slots[idx].state == EMPTY) {
+                return false;
+            }
+            if (slots[idx].state == OCCUPIED && slots[idx].packageId == packageId) {
+                outLocker = idx;
+                outInfo = slots[idx].info;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool remove(int packageId) {
+        int start = hashId(packageId);
+        for (int step = 0; step < tableSize; ++step) {
+            int idx = (start + step) % tableSize;
+            if (slots[idx].state == EMPTY) {
+                return false;
+            }
+            if (slots[idx].state == OCCUPIED && slots[idx].packageId == packageId) {
+                slots[idx].state = DELETED;
+                --count;
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+int main() {
+    WarehouseLockerSystem warehouse(7);
+    warehouse.insert(10, "Box A");
+    warehouse.insert(17, "Box B");
+    warehouse.insert(24, "Box C");
+    warehouse.remove(17);
+
+    int locker = -1;
+    string info;
+    if (warehouse.search(24, locker, info)) {
+        cout << "Found ID 24 at locker " << locker << " (" << info << ")\n";
+    } else {
+        cout << "ID 24 not found.\n";
+    }
+    return 0;
+}
+
+Q3..
+
+
+#include <iostream>
+#include <string>
+
+using namespace std;
+
+class TheaterBookingSystem {
+private:
+    static constexpr double MAX_LOAD_FACTOR = 0.5;
+
+    struct SeatEntry {
+        bool occupied;
+        int bookingId;
+        string customerName;
+
+        SeatEntry() : occupied(false), bookingId(0), customerName("") {}
+    };
+
+    int tableSize;
+    int occupiedCount;
+    SeatEntry* seats;
+
+    static bool isPrime(int n) {
+        if (n < 2) return false;
+        if (n == 2 || n == 3) return true;
+        if (n % 2 == 0 || n % 3 == 0) return false;
+        for (int d = 5; d * d <= n; d += 6) {
+            if (n % d == 0 || n % (d + 2) == 0) return false;
+        }
+        return true;
+    }
+
+    static int nextPrime(int n) {
+        int candidate = (n < 2) ? 2 : n;
+        while (!isPrime(candidate)) {
+            ++candidate;
+        }
+        return candidate;
+    }
+
+public:
+    TheaterBookingSystem(int size = 11)
+        : tableSize(nextPrime(size)), occupiedCount(0) {
+        seats = new SeatEntry[tableSize];
+    }
+
+    ~TheaterBookingSystem() {
+        delete[] seats;
+    }
+
+    double loadFactor() const {
+        return (double)occupiedCount / (double)tableSize;
+    }
+
+    bool bookSeat(int bookingId, const string& customerName) {
+        if (loadFactor() > MAX_LOAD_FACTOR) {
+            cout << "Warning: Load factor (" << loadFactor()
+                 << ") exceeds 0.5! Booking blocked - Rehash needed.\n";
+            return false;
+        }
+
+        int mod = bookingId % tableSize;
+        int i = (mod < 0) ? mod + tableSize : mod;
+
+        if (!seats[i].occupied) {
+            seats[i].occupied = true;
+            seats[i].bookingId = bookingId;
+            seats[i].customerName = customerName;
+            ++occupiedCount;
+            return true;
+        }
+
+        for (int j = 1; j < tableSize; ++j) {
+            int slot = (i + j * j) % tableSize;
+            if (!seats[slot].occupied) {
+                seats[slot].occupied = true;
+                seats[slot].bookingId = bookingId;
+                seats[slot].customerName = customerName;
+                ++occupiedCount;
+                return true;
+            }
+        }
+
+        cout << "Warning: No open seat reached - Rehash needed.\n";
+        return false;
+    }
+};
+
+int main() {
+    TheaterBookingSystem theater(7);
+    for (int k = 1; k <= 6; ++k) {
+        bool ok = theater.bookSeat(k * 7, "Guest_" + to_string(k));
+        cout << "Booking " << (k * 7) << ": booked=" << (ok ? "true" : "false")
+             << ", load_factor=" << theater.loadFactor() << "\n";
+    }
+    return 0;
+}
+
+Q4..
+
+
+#include <iostream>
+#include <string>
+
+using namespace std;
+
+class BankVaultSystem {
+private:
+    struct VaultSlot {
+        bool occupied;
+        int key;
+        string holder;
+
+        VaultSlot() : occupied(false), key(0), holder("") {}
+    };
+
+    int tableSize;
+    int prime;
+    bool validConfig;
+    VaultSlot* vaults;
+
+    static bool isPrime(int n) {
+        if (n < 2) return false;
+        if (n == 2 || n == 3) return true;
+        if (n % 2 == 0 || n % 3 == 0) return false;
+        for (int d = 5; d * d <= n; d += 6) {
+            if (n % d == 0 || n % (d + 2) == 0) return false;
+        }
+        return true;
+    }
+
+    int positiveMod(int val, int m) const {
+        int r = val % m;
+        return r < 0 ? r + m : r;
+    }
+
+public:
+    BankVaultSystem(int size = 11, int p = 7)
+        : tableSize(size), prime(p), validConfig(true), vaults(nullptr) {
+        if (prime >= tableSize || !isPrime(prime) || tableSize <= 0) {
+            cout << "Invalid configuration: prime must be a prime number strictly smaller than tableSize.\n";
+            validConfig = false;
+            return;
+        }
+        vaults = new VaultSlot[tableSize];
+    }
+
+    ~BankVaultSystem() {
+        delete[] vaults;
+    }
+
+    int hash1(int key) const {
+        return positiveMod(key, tableSize);
+    }
+
+    int hash2(int key) const {
+        return prime - positiveMod(key, prime);
+    }
+
+    bool assignVault(int key, const string& holder) {
+        if (!validConfig) {
+            return false;
+        }
+
+        int h1 = hash1(key);
+        int h2 = hash2(key);
+        int checked = 0;
+        int j = 0;
+
+        while (checked <= tableSize) {
+            int idx = positiveMod(h1 + j * h2, tableSize);
+            ++checked;
+
+            if (checked > tableSize) {
+                cout << "Vault Full\n";
+                return false;
+            }
+
+            if (!vaults[idx].occupied || vaults[idx].key == key) {
+                vaults[idx].occupied = true;
+                vaults[idx].key = key;
+                vaults[idx].holder = holder;
+                return true;
+            }
+
+            ++j;
+        }
+
+        cout << "Vault Full\n";
+        return false;
+    }
+};
+
+int main() {
+    BankVaultSystem vaults(5, 3);
+    for (int idx = 0; idx < 6; ++idx) {
+        bool ok = vaults.assignVault(100 + idx, "Client_" + to_string(idx));
+        cout << "Key " << (100 + idx) << " assigned: " << (ok ? "true" : "false") << "\n";
+    }
+    return 0;
+}
+
